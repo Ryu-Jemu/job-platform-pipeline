@@ -4,9 +4,11 @@
 
 사이트마다 다른 회사명·직무·채용 조건을 정규화하고, 여러 사이트에 게시된 같은 공고를 통합합니다. 통합 후에도 원천 링크를 보존해 개별 채용 정보를 찾아갈 수 있습니다.
 
-[프로젝트 가이드북 PDF](output/pdf/CareerRadar_Guidebook.pdf) · ETL 아키텍처와 주요 EDA 결과를 담은 2쪽 요약
+처리 단계와 저장 구조는 [설계 문서](docs/DESIGN.md)에 정리했습니다.
 
-![CareerRadar 공고 탐색 화면](docs/images/careerradar-desktop.png)
+![CareerRadar 공고 목록과 직무·원천 필터를 보여 주는 실제 데스크톱 화면](docs/images/careerradar-desktop.png)
+
+*2026년 10월 2일 14시 40분 KST 부분 관측 자료를 표시한 실제 실행 화면입니다.*
 
 ## 기술 스택
 
@@ -44,7 +46,7 @@ flowchart LR
 
 중복 통합에는 회사명 정규화, 제목 유사도, 지역·마감 호환 여부와 직무 충돌 조건을 사용합니다. 기술 키워드와 역량 키워드는 별도로 관리하며, 전수 관측이 없는 신규 공고의 이탈 여부는 미확정으로 유지합니다.
 
-![Airflow 태스크 실행 화면](docs/images/airflow-run-success.png)
+![Airflow에서 수집부터 품질 검사까지 완료된 작업 흐름](docs/images/airflow-run-success.png)
 
 Airflow는 수집 → 정제 → 중복 통합 → 품질 검사 순서로 실행합니다. 품질 판정에 따라 정상 종료 또는 실패 분기를 선택하고, 일부 원천이 실패해도 확보한 원본은 정제합니다. 수집 종료 후에는 노트북과 웹 자료를 자동으로 갱신합니다.
 
@@ -71,14 +73,23 @@ Airflow는 수집 → 정제 → 중복 통합 → 품질 검사 순서로 실�
 - 통합 공고의 원천 링크, 직무·기술 요약과 수집 상태 조회
 - 밝은 테마와 모바일 카드 배치, 키보드 탐색 지원
 
-웹은 데이터를 내장한 독립 HTML로 제공하며 외부 CDN 없이 동작합니다. [web/index.html](web/index.html)을 브라우저로 열거나 아래 로컬 서버로 실행할 수 있습니다.
+### 모바일 화면
+
+<img src="docs/images/careerradar-mobile.png" alt="모바일에서 지표, 검색창, 직무·원천 필터를 보여 주는 CareerRadar 실행 화면" width="360">
 
 ## 실행 방법
 
-Python 3.12와 Docker, PostgreSQL 환경을 준비합니다. [.env.example](.env.example)을 `.env`로 복사하고 `JOBTREND_DSN`을 설정합니다. API 키 없이 웹 원천으로 수집할 수 있습니다.
+### 저장된 결과 탐색
+
+저장소를 내려받은 뒤 [web/index.html](web/index.html)을 브라우저에서 직접 엽니다. HTML 파일에 저장된 관측 데이터가 포함되어 DB나 API 키 없이 검색·필터와 CSV 내보내기를 확인할 수 있습니다. 로컬 서버를 쓰는 경우 저장소 루트에서 `python -m http.server 8765 --bind 127.0.0.1`을 실행하고 `http://127.0.0.1:8765/web/`를 엽니다.
+
+### 수집과 분석 재실행
+
+Python 3.12, Docker Compose와 실행 중인 `db-pg` PostgreSQL 컨테이너를 준비합니다. [.env.example](.env.example)을 `.env`로 복사하고 `JOBTREND_DSN`이 `job_platform_db`를 가리키도록 설정합니다. API 키 없이 웹 원천으로 수집할 수 있습니다.
 
 ```sh
 python -m pip install -r requirements.txt
+mkdir -p reports
 PYTHONPATH=src python scripts/bootstrap.py
 docker compose -f airflow/docker-compose.yaml up -d
 # Airflow가 healthy 상태가 된 뒤 배포
@@ -93,9 +104,16 @@ python scripts/build_web.py
 python -m http.server 8765 --bind 127.0.0.1
 ```
 
-웹: `http://127.0.0.1:8765/web/` · Airflow: `http://localhost:8080`
+Airflow UI는 `http://localhost:8080`에서 열립니다. 저장소의 DAG와 분석 범위는 **2026년 10월 2일 KST** 관측에 맞춰져 있습니다. 다른 날짜로 재수집할 때는 수집 설정과 DAG의 일정 범위를 함께 바꿉니다. DB 연결, 배포와 자동 마무리 절차는 [운영 문서](docs/RUNBOOK.md)에 있습니다.
 
-DB 연결, 배포와 자동 마무리 절차는 [운영 문서](docs/RUNBOOK.md)에 있습니다.
+## 검증
+
+다음 검사는 실제 채용 사이트나 PostgreSQL에 연결하지 않고 재시도, 동시 수집 제한, 정규화, 노트북 갱신 실패 처리와 DAG 일정을 확인합니다.
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests -v
+PYTHONPATH=src python tests/test_dag.py
+```
 
 ## 프로젝트 구성
 
