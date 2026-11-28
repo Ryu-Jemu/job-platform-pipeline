@@ -12,4 +12,6 @@ nbclient==0.8.0
 ipykernel==6.28.0
 python-dotenv==1.1.1
 apache-airflow==3.1.0
+# Airflow 3.1.0 imports structlog.dev.Styles, which newer structlog removed.
+structlog==25.4.0
 # Airflow: Docker 3.3.1; notebook kernel 3.1.0 (separate runtime)
